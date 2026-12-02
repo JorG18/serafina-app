@@ -6,7 +6,8 @@ self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  e.respondWith(fetch(e.request)
+  // no-cache: sin esto el navegador mezcla index.html nuevo con datos.js viejo (GitHub Pages deja guardar 10 min) y la pantalla se rompe.
+  e.respondWith(fetch(e.request, { cache: 'no-cache' })
     .then((r) => { const copia = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copia)); return r; })
     .catch(() => caches.match(e.request, { ignoreSearch: true })));
 });
