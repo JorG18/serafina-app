@@ -207,6 +207,9 @@ async function bajar() {
   db = fromSheet(r); subido = JSON.stringify(db);
   localStorage.setItem(KEY, subido);
 }
+// Si algo se rompe en la tablet, que se vea el motivo (sin consola para mirarlo): sacarle foto y mandársela a Jorge.
+addEventListener('error', (e) => estado(`Algo falló: ${e.message} (línea ${e.lineno}). Sacale foto y mandásela a Jorge.`));
+addEventListener('unhandledrejection', (e) => estado(`Algo falló: ${e.reason?.message || e.reason}. Sacale foto y mandásela a Jorge.`));
 function estado(msg) {
   document.getElementById('estado')?.remove();
   if (msg) document.body.append(h('div', { id: 'estado', class: 'aviso', role: 'status', style: 'position:fixed;bottom:16px;right:16px;z-index:25;max-width:420px;background:var(--lino)' }, icon('alerta'), h('span', { class: 'small' }, msg)));
