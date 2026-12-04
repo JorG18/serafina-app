@@ -12,10 +12,10 @@ const AJUSTES = [
   ['may0d', 'Mayorista escalón 1: desde (velas)'], ['may0p', 'Mayorista escalón 1: descuento', 1],
   ['may1d', 'Mayorista escalón 2: desde (velas)'], ['may1p', 'Mayorista escalón 2: descuento', 1],
   ['may2d', 'Mayorista escalón 3: desde (velas)'], ['may2p', 'Mayorista escalón 3: descuento', 1],
-  ['esenciaSpray', 'Esencia en los sprays', 1],
+  ['esenciaSpray', 'Esencia en los sprays', 1], ['polisorbatoSpray', 'Polisorbato por cada parte de esencia (sprays)'],
 ];
 const DEFAULTS = { iva: 21, comision: 6.4, c2: 0, c3: 0, c6: 0, m2: Infinity, m3: Infinity, m6: Infinity, gastos: 10, hora: 8000, objetivo: 35, fisico: 15, transferencia: 10, senaDesde: 24,
-  may0d: 6, may0p: 20, may1d: 12, may1p: 25, may2d: 24, may2p: 30, esenciaSpray: 3 };
+  may0d: 6, may0p: 20, may1d: 12, may1p: 25, may2d: 24, may2p: 30, esenciaSpray: 3, polisorbatoSpray: 1 };
 
 const filas = (t) => (t || []).slice(2).filter((r) => r[0] !== '' && r[0] != null);
 const num = (v) => (typeof v === 'number' ? v : Number(String(v).replace(/\./g, '').replace(',', '.')) || 0);
@@ -100,11 +100,12 @@ function rankingPruebas(lista, personas) {
 
 // Producir: el tamaño es lo que pesa (o mide) terminado, esencia incluida, así nunca se pasa del envase.
 // esencia = total × carga%; la base ocupa el resto y se reparte por sus %; cada esencia por su peso en la mezcla (gotas o gramos).
-// solub: { nombre, de, vol }, ml por ml de esencia; va dentro del tamaño, a costa de «de».
+// solub: { nombre, de, vol }, ml por ml de esencia. Con solub los % de la base son sobre el total (alcohol 50 % fijo)
+// y «de» pone el lugar de la esencia y el solubilizante; sin solub, la base se reparte lo que deja la esencia.
 function producir(base, carga, tam, unidades, mezcla, solub) {
-  const total = tam * unidades, esencia = total * carga / 100, resto = total - esencia;
+  const total = tam * unidades, esencia = total * carga / 100, sobre = solub ? total : total - esencia;
   const partes = mezcla.reduce((s, m) => s + m.p, 0) || 1;
-  const partesBase = base.map(([n, pct]) => [n, resto * pct / 100 - (solub?.de === n ? esencia * solub.vol : 0)]);
+  const partesBase = base.map(([n, pct]) => [n, sobre * pct / 100 - (solub?.de === n ? esencia * (1 + solub.vol) : 0)]);
   if (solub) partesBase.push([solub.nombre, esencia * solub.vol]);
   return { total, esencia, base: partesBase, esencias: mezcla.map((m) => [m.e, esencia * m.p / partes]) };
 }

@@ -10,16 +10,18 @@ assert.strictEqual(rankingPruebas(fx, gente)[0].puntaje, 4);
 const pr = producir([['Alcohol', 62.5], ['Agua', 37.5]], 4, 100, 5, [{ e: 'a', p: 3 }, { e: 'b', p: 1 }]);
 assert.deepStrictEqual([pr.base, pr.esencias], [[['Alcohol', 300], ['Agua', 180]], [['a', 15], ['b', 5]]]);
 assert.strictEqual(pr.base.concat(pr.esencias).reduce((s, x) => s + x[1], 0), pr.total);
-// El polisorbato sale del agua: el total no cambia.
-const ps = producir([['Alcohol', 62.5], ['Agua', 37.5]], 4, 100, 5, [{ e: 'a', p: 1 }], { nombre: 'Polisorbato', de: 'Agua', vol: 0.5 });
-assert.deepStrictEqual(ps.base, [['Alcohol', 300], ['Agua', 170], ['Polisorbato', 10]]);
+// Con polisorbato el alcohol es % del total; esencia y polisorbato salen del agua: el total no cambia.
+const ps = producir([['Alcohol', 50], ['Agua', 50]], 4, 100, 5, [{ e: 'a', p: 1 }], { nombre: 'Polisorbato', de: 'Agua', vol: 0.5 });
+assert.deepStrictEqual(ps.base, [['Alcohol', 250], ['Agua', 220], ['Polisorbato', 10]]);
 assert.strictEqual(ps.base.concat(ps.esencias).reduce((s, x) => s + x[1], 0), ps.total);
 // El % de esencia del spray va y vuelve por la planilla; sin la fila, vale 3.
 const aj = (rows) => fromSheet({ [T.aju]: [[], [], ...rows] });
 assert.strictEqual(aj([]).ajustes.esenciaSpray, 3);
-const d4 = aj([['Esencia en los sprays', 0.045]]);
+assert.strictEqual(aj([]).ajustes.polisorbatoSpray, 1);
+const d4 = aj([['Esencia en los sprays', 0.045], ['Polisorbato por cada parte de esencia (sprays)', 2.5]]);
 assert.strictEqual(d4.ajustes.esenciaSpray, 4.5);
-assert.deepStrictEqual(toSheet(d4).find((w) => w.tab === T.aju).rows.at(-1), ['Esencia en los sprays', 0.045]);
+assert.strictEqual(d4.ajustes.polisorbatoSpray, 2.5);
+assert.deepStrictEqual(toSheet(d4).find((w) => w.tab === T.aju).rows.slice(-2), [['Esencia en los sprays', 0.045], ['Polisorbato por cada parte de esencia (sprays)', 2.5]]);
 if (!process.argv[2] && !require('fs').existsSync('fixture.json')) { console.log('ok (sin fixture: solo cálculos)'); process.exit(0); }
 const sheet = require(require('path').resolve(process.argv[2] || 'fixture.json'));
 globalThis.db = fromSheet(sheet);
