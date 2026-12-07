@@ -12,10 +12,10 @@ const AJUSTES = [
   ['may0d', 'Mayorista escalón 1: desde (velas)'], ['may0p', 'Mayorista escalón 1: descuento', 1],
   ['may1d', 'Mayorista escalón 2: desde (velas)'], ['may1p', 'Mayorista escalón 2: descuento', 1],
   ['may2d', 'Mayorista escalón 3: desde (velas)'], ['may2p', 'Mayorista escalón 3: descuento', 1],
-  ['esenciaSpray', 'Esencia en los sprays', 1], ['polisorbatoSpray', 'Polisorbato por cada parte de esencia (sprays)'],
+  ['esenciaSpray', 'Esencia en los sprays', 1], ['polisorbatoSpray', 'Polisorbato por cada parte de esencia (sprays)'], ['alcoholSpray', 'Alcohol en los sprays', 1],
 ];
 const DEFAULTS = { iva: 21, comision: 6.4, c2: 0, c3: 0, c6: 0, m2: Infinity, m3: Infinity, m6: Infinity, gastos: 10, hora: 8000, objetivo: 35, fisico: 15, transferencia: 10, senaDesde: 24,
-  may0d: 6, may0p: 20, may1d: 12, may1p: 25, may2d: 24, may2p: 30, esenciaSpray: 3, polisorbatoSpray: 1 };
+  may0d: 6, may0p: 20, may1d: 12, may1p: 25, may2d: 24, may2p: 30, esenciaSpray: 3, polisorbatoSpray: 1, alcoholSpray: 50 };
 
 const filas = (t) => (t || []).slice(2).filter((r) => r[0] !== '' && r[0] != null);
 const num = (v) => (typeof v === 'number' ? v : Number(String(v).replace(/\./g, '').replace(',', '.')) || 0);

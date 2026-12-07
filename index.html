@@ -797,12 +797,13 @@ function editarInsumo(original, nuevo = false) {
 // Velas: las recetas probadas daban la esencia «sobre la cera» (8 %); acá es sobre el total: 8 ÷ 108 = 7,4 %, misma intensidad.
 // Las velas que ya se venden (Alegría, Fuego) toman su % de su propia receta en Productos: esencias ÷ (cera + esencias).
 const esenciaSpray = () => db.ajustes.esenciaSpray ?? DEFAULTS.esenciaSpray; // ?? por las copias guardadas antes de este ajuste
+const alcoholSpray = () => db.ajustes.alcoholSpray ?? DEFAULTS.alcoholSpray; // % del frasco; el agua completa
 const polisorbatoSpray = () => db.ajustes.polisorbatoSpray ?? DEFAULTS.polisorbatoSpray; // gramos de polisorbato por gramo de esencia (1:x)
 const PRESENTACIONES = {
   // Spray: % de esencia en Ajustes (3 % de fábrica): lo aprobado en el difusor de 10 ml (9 gotas de ~0,03 g = 0,27 g). El frasco se llena por volumen (ml) pero se pesa todo en la balanza: cada parte se pasa a gramos con su densidad.
   // shortcut: densidades típicas (alcohol 96° 0,81; agua 1; esencias ~0,9); si cambia el alcohol, ajustar acá.
-  spray: { nombre: 'Spray', u: 'ml', tamanos: [100], get carga() { return esenciaSpray(); }, base: [['Alcohol', 50], ['Agua destilada', 50]], dens: { Alcohol: 0.81, 'Agua destilada': 1, esencia: 0.9, 'Polisorbato 20': 1.1 },
-    solub: { nombre: 'Polisorbato 20', de: 'Agua destilada', get vol() { return polisorbatoSpray() * 0.9 / 1.1; } } }, // 1:x en peso (Ajustes) pasado a ml; alcohol 50 % del frasco, el agua completa
+  spray: { nombre: 'Spray', u: 'ml', tamanos: [100], get carga() { return esenciaSpray(); }, get base() { return [['Alcohol', alcoholSpray()], ['Agua destilada', 100 - alcoholSpray()]]; }, dens: { Alcohol: 0.81, 'Agua destilada': 1, esencia: 0.9, 'Polisorbato 20': 1.1 },
+    solub: { nombre: 'Polisorbato 20', de: 'Agua destilada', get vol() { return polisorbatoSpray() * 0.9 / 1.1; } } }, // 1:x en peso (Ajustes) pasado a ml; alcohol % del frasco (Ajustes), el agua completa
   vela: { nombre: 'Vela aromática', u: 'g', tamanos: [100, 220], carga: 7.4, base: [['Cera de soja', 100]] },
   masaje: { nombre: 'Vela de masaje', u: 'g', tamanos: [90], carga: 3.5, base: [['Cera de soja', 78], ['Aceite de coco', 22]] },
 };
@@ -852,11 +853,12 @@ function producirVista() {
           h('div', {}, h('div', { class: 'label', style: 'margin-bottom:10px' }, 'Unidades'), stepper(hacer.unidades, (v) => { hacer.unidades = v; render(); }, 1, (v) => v, 1)),
           h('div', {}, h('div', { class: 'label', style: 'margin-bottom:10px' }, 'Esencia'), stepper(carga, (v) => { hacer.carga = v; render(); }, 0.5, (v) => v.toLocaleString('es-AR') + ' %')),
           // mismo valor que Ajustes: queda guardado para la próxima
-          t.solub && h('div', {}, h('div', { class: 'label', style: 'margin-bottom:10px' }, 'Polisorbato por esencia'), stepper(polisorbatoSpray(), (v) => { db.ajustes.polisorbatoSpray = v; save(); render(); }, 0.1, (v) => '1:' + v.toLocaleString('es-AR', { minimumFractionDigits: 1 }))))),
+          t.solub && h('div', {}, h('div', { class: 'label', style: 'margin-bottom:10px' }, 'Polisorbato por esencia'), stepper(polisorbatoSpray(), (v) => { db.ajustes.polisorbatoSpray = v; save(); render(); }, 0.1, (v) => '1:' + v.toLocaleString('es-AR', { minimumFractionDigits: 1 }))),
+          t.solub && h('div', {}, h('div', { class: 'label', style: 'margin-bottom:10px' }, 'Alcohol'), stepper(alcoholSpray(), (v) => { db.ajustes.alcoholSpray = Math.min(100, v); save(); render(); }, 1, (v) => v.toLocaleString('es-AR') + ' %')))),
       h('div', { class: 'surface pad ticket' },
         h('div', { class: 'label' }, `${hacer.unidades} × ${t.nombre} ${a.nombre}`),
         noEntra ? h('div', { class: 'empty', style: 'padding:22px 0 4px' }, icon('alerta'), h('h3', {}, 'No entra en el frasco'),
-          h('p', { class: 'muted small', style: 'margin:0' }, 'La esencia y el polisorbato ocupan más que el agua. Bajá la esencia o el polisorbato (Ajustes).'))
+          h('p', { class: 'muted small', style: 'margin:0' }, 'La esencia y el polisorbato ocupan más que el agua. Bajá la esencia, el polisorbato o el alcohol.'))
         : !r ? h('div', { class: 'empty', style: 'padding:22px 0 4px' }, icon('alerta'), h('h3', {}, 'Falta la mezcla de esencias'),
           h('p', { class: 'muted small', style: 'margin:0' }, a.cod ? 'Abrí la app una vez desde el link de las recetas que te mandó Jorge.' : `Cargá las esencias de ${a.nombre} en Costos → Productos y aparece acá.`))
         : [...(t.solub ? [esencias, base] : [base, esencias]).flat(),
@@ -1079,7 +1081,8 @@ function ajustes() {
       fila('Descuento venta física', 'Ferias y en persona. Se resta del precio de lista.', stepper(a.fisico, (v) => { a.fisico = v; save(); }, 1, (v) => v + '%')),
       fila('Ganancia mínima', 'Te aviso si un producto deja menos.', stepper(a.objetivo, (v) => { a.objetivo = v; save(); }, 1, (v) => v + '%')),
       fila('Esencia en los sprays', 'Cambia en Producir la esencia, el polisorbato, el alcohol y el agua. Siempre da el tamaño justo.', stepper(esenciaSpray(), (v) => { a.esenciaSpray = v; hacer.carga = null; save(); }, 0.5, (v) => v.toLocaleString('es-AR') + '%')),
-      fila('Polisorbato en los sprays', 'Gramos de polisorbato por cada gramo de esencia. 1:2 = 3 g de esencia llevan 6 g. Sale del agua; el alcohol queda en 50 %.', stepper(polisorbatoSpray(), (v) => { a.polisorbatoSpray = v; save(); }, 0.1, (v) => '1:' + v.toLocaleString('es-AR', { minimumFractionDigits: 1 })))),
+      fila('Polisorbato en los sprays', 'Gramos de polisorbato por cada gramo de esencia. 1:2 = 3 g de esencia llevan 6 g. Sale del agua; el alcohol no cambia.', stepper(polisorbatoSpray(), (v) => { a.polisorbatoSpray = v; save(); }, 0.1, (v) => '1:' + v.toLocaleString('es-AR', { minimumFractionDigits: 1 }))),
+      fila('Alcohol en los sprays', 'Qué parte del frasco es alcohol. El agua completa el resto.', stepper(alcoholSpray(), (v) => { a.alcoholSpray = Math.min(100, v); save(); }, 1, (v) => v.toLocaleString('es-AR') + '%'))),
     h('div', { class: 'label', style: 'margin:30px 0 12px' }, 'Precio mayorista · solo transferencia o efectivo, sin kits · reemplaza al de transferencia'),
     h('div', { class: 'surface list' },
       a.mayorista.map((e, n) => h('div', { class: 'row', style: 'grid-template-columns:1fr auto auto' },

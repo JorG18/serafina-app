@@ -21,7 +21,9 @@ assert.strictEqual(aj([]).ajustes.polisorbatoSpray, 1);
 const d4 = aj([['Esencia en los sprays', 0.045], ['Polisorbato por cada parte de esencia (sprays)', 2.5]]);
 assert.strictEqual(d4.ajustes.esenciaSpray, 4.5);
 assert.strictEqual(d4.ajustes.polisorbatoSpray, 2.5);
-assert.deepStrictEqual(toSheet(d4).find((w) => w.tab === T.aju).rows.slice(-2), [['Esencia en los sprays', 0.045], ['Polisorbato por cada parte de esencia (sprays)', 2.5]]);
+assert.deepStrictEqual(toSheet(d4).find((w) => w.tab === T.aju).rows.slice(-3), [['Esencia en los sprays', 0.045], ['Polisorbato por cada parte de esencia (sprays)', 2.5], ['Alcohol en los sprays', 0.5]]);
+assert.strictEqual(aj([]).ajustes.alcoholSpray, 50);
+assert.strictEqual(aj([['Alcohol en los sprays', 0.6]]).ajustes.alcoholSpray, 60);
 if (!process.argv[2] && !require('fs').existsSync('fixture.json')) { console.log('ok (sin fixture: solo cálculos)'); process.exit(0); }
 const sheet = require(require('path').resolve(process.argv[2] || 'fixture.json'));
 globalThis.db = fromSheet(sheet);
