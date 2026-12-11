@@ -138,8 +138,10 @@ input[type=checkbox] { width: 22px; height: 22px; min-height: 0; padding: 0; fle
 .summary { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; background: var(--salvia); color: var(--lino); border-radius: 24px; padding: 20px 22px; margin: 10px 0 6px; }
 .summary .label { color: var(--sage); } .summary .num { font-size: 32px; }
 .ing { display: grid; grid-template-columns: 1fr 120px auto; gap: 12px; align-items: center; padding: 12px 0; }
-.choose { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; margin-top: 14px; }
-.choose button { min-height: 70px; background: var(--papel); border: var(--borde); justify-content: flex-start; text-align: left; padding: 12px 16px; font-size: 16px; }
+.buscador { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; }
+.choose { max-height: 420px; overflow-y: auto; margin-top: 12px; border-radius: 20px; }
+.choose button { width: 100%; min-height: 60px; background: transparent; border-radius: 0; justify-content: flex-start; text-align: left; padding: 12px 20px; }
+.choose button:active { transform: none; background: var(--lino2); }
 
 /* ---- Comprobante ---- */
 .receipt { background: #fff; border-radius: 8px; padding: 34px 32px; box-shadow: var(--sombra); font-size: 15px; margin-top: 10px; }
@@ -716,14 +718,7 @@ function editarProducto(p) {
         numInput(r.cant, (v) => { r.cant = v; actualizar(); }, { 'aria-label': `Cantidad de ${r.ins}` }),
         h('button', { class: 'icon quiet', 'aria-label': `Quitar ${r.ins}`, onclick: () => { p.receta = p.receta.filter((x) => x !== r); dibujarReceta(); actualizar(); } }, icon('cerrar'))))
         : [h('p', { class: 'muted small' }, 'Esta vela todavía no tiene ingredientes. Agregá el primero.')]),
-      h('div', { style: 'padding-top:14px' }, elegir));
-    const elegir = h('div');
-    const abrirElegir = () => elegir.replaceChildren(
-      h('div', { class: 'label', style: 'margin-top:6px' }, 'Elegí el ingrediente'),
-      h('div', { class: 'choose' }, db.insumos.filter((i) => !p.receta.some((r) => r.ins === i.nombre)).map((i) =>
-        h('button', { onclick: () => { p.receta.push({ ins: i.nombre, cant: 0 }); cerrarElegir(); dibujarReceta(); actualizar(); } }, i.nombre))));
-    const cerrarElegir = () => elegir.replaceChildren(h('button', { class: 'quiet block', onclick: abrirElegir }, icon('mas'), 'Agregar ingrediente'));
-    cerrarElegir();
+      h('div', { style: 'padding-top:14px' }, agregarInsumo('Agregar ingrediente', p.receta.map((r) => r.ins), (ins) => { p.receta.push({ ins, cant: 0 }); dibujarReceta(); actualizar(); })));
     if (p.tipo === 'vela') dibujarReceta();
     return [
       resumen,
@@ -742,11 +737,39 @@ function editarProducto(p) {
 }
 
 // ----- Insumos -----
+// Busca por palabras sueltas y sin tildes: «esencia jazmin» encuentra «Esencia de jazmín».
+const sinTildes = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const coincide = (nombre, busca) => sinTildes(busca).split(/\s+/).every((w) => sinTildes(nombre).includes(w));
+// Botón que se abre en buscador + lista. libre: deja usar lo escrito aunque no esté en Insumos (en las fórmulas, que son pruebas).
+function agregarInsumo(texto, usados, elegir, libre = false) {
+  const el = h('div');
+  const cerrar = () => el.replaceChildren(h('button', { class: 'quiet block', onclick: abrir }, icon('mas'), texto));
+  const abrir = () => {
+    const nombres = [...new Set(db.insumos.map((i) => i.nombre))].filter((n) => !usados.includes(n)).sort((a, b) => a.localeCompare(b, 'es'));
+    const lista = h('div', { class: 'surface list choose' });
+    const fila = (n, txt = n) => h('button', { onclick: () => elegir(n) }, txt);
+    const dibujar = (q) => {
+      const vis = nombres.filter((n) => coincide(n, q)), yaEsta = [...nombres, ...usados].some((n) => sinTildes(n) === sinTildes(q));
+      lista.replaceChildren(...vis.map((n) => fila(n)),
+        ...(libre && q && !yaEsta ? [fila(q, `Usar «${q}»`)] : []),
+        ...(vis.length || (libre && q && !yaEsta) ? [] : [h('p', { class: 'muted small', style: 'margin:0;padding:18px 20px' },
+          !q ? 'No quedan insumos para agregar.' : yaEsta ? `«${q}» ya está agregado.` : `No encontré «${q}». Si es nuevo, cargalo primero en Insumos.`)]));
+      lista.scrollTop = 0;
+    };
+    dibujar('');
+    el.replaceChildren(h('div', { class: 'buscador' },
+      h('input', { type: 'search', placeholder: 'Buscar insumo. Ej: lavanda', 'aria-label': 'Buscar insumo', oninput: (e) => dibujar(e.target.value.trim()) }),
+      h('button', { class: 'icon quiet', 'aria-label': 'Cerrar la lista', onclick: cerrar }, icon('cerrar'))), lista);
+    el.scrollIntoView({ block: 'center' });
+  };
+  cerrar();
+  return el;
+}
 let filtro = '';
 function insumos() {
   const lista = h('div', { class: 'surface list' });
   const dibujar = () => {
-    const vis = db.insumos.filter((i) => i.nombre.toLowerCase().includes(filtro.trim().toLowerCase()));
+    const vis = db.insumos.filter((i) => coincide(i.nombre, filtro.trim()));
     lista.replaceChildren(...(vis.length ? vis.map((i) => {
       const cu = costoUnidad(i), base = UNIDADES[i.unidad][1], cada = base === 'gr' || base === 'ml' ? 100 : 1;
       return h('div', { class: 'row irow tap', onclick: () => editarInsumo(i) },
@@ -893,7 +916,7 @@ const pesoBase = (f) => f.peso / (1 + pctEsencias(f) / 100);
 function formulas() {
   return [
     pagehead('Fórmulas', 'Tus pruebas. Decís cuánto tiene que pesar, ponés los % y te digo cuántos gramos pesar de cada cosa.',
-      h('button', { class: 'primary', onclick: () => editarFormula({ id: 'f' + Date.now(), nombre: '', tipo: 'Vela', peso: 120, base: [{ nombre: 'Cera de soja', pct: 100 }], esencias: [{ nombre: '', pct: 0 }], notas: '' }, true) }, icon('mas'), 'Nueva fórmula')),
+      h('button', { class: 'primary', onclick: () => editarFormula({ id: 'f' + Date.now(), nombre: '', tipo: 'Vela', peso: 120, base: [{ nombre: 'Cera de soja', pct: 100 }], esencias: [], notas: '' }, true) }, icon('mas'), 'Nueva fórmula')),
     misFormulas.length
       ? h('div', { class: 'surface list' }, misFormulas.map((f) => h('div', { class: 'row tap', style: 'grid-template-columns:1fr auto 28px', onclick: () => editarFormula(f) },
           h('div', {}, h('h3', {}, f.nombre), h('div', { class: 'muted small' }, `${f.tipo} · ${f.fecha} · ${f.esencias.length} esencias al ${Math.round(pctEsencias(f) * 100) / 100}%`)),
@@ -917,34 +940,31 @@ function editarFormula(original, nueva = false) {
       f.base.forEach((b, n) => { if (gramosBase[n]) gramosBase[n].textContent = gr(base * b.pct / 100); });
       f.esencias.forEach((e, n) => { if (gramos[n]) gramos[n].textContent = gr(base * e.pct / 100); });
       resumen.replaceChildren(
-        suma === 100 ? null : h('div', { class: 'warn', style: 'margin-bottom:8px' }, `La base suma ${suma.toLocaleString('es-AR')}%: tiene que dar 100%.`),
+        suma === 100 ? '' : h('div', { class: 'warn', style: 'margin-bottom:8px' }, `La base suma ${suma.toLocaleString('es-AR')}%: tiene que dar 100%.`),
         h('div', {}, 'Base: ', h('b', { class: 'num' }, gr(base))),
         h('div', {}, 'Esencias: ', h('b', { class: 'num' }, `${gr(base * pct / 100)} (${Math.round(pct * 100) / 100}%)`)),
         h('div', {}, 'Terminada pesa: ', h('b', { class: 'num' }, gr(f.peso))));
     };
-    // Insumos ya cargados como sugerencia; si escribe uno que no está, también vale (es una prueba).
-    const sugerir = h('datalist', { id: 'lista-insumos' }, db.insumos.map((i) => h('option', { value: i.nombre })));
-    const nombreInput = (x) => h('input', { list: 'lista-insumos', value: x.nombre, placeholder: 'Elegí o escribí', 'aria-label': 'Insumo', oninput: (e) => { x.nombre = e.target.value; } });
+    const nombreDe = (x) => h('span', { style: 'overflow-wrap:anywhere' }, x.nombre || 'Sin nombre');
     const quitar = (lista, n, dibujar) => h('button', { class: 'icon', 'aria-label': 'Quitar', onclick: () => { lista.splice(n, 1); dibujar(); } }, icon('cerrar'));
     const baseEl = h('div', { class: 'surface list' }), escEl = h('div', { class: 'surface list' });
     const dibujarBase = () => { gramosBase.length = 0; baseEl.replaceChildren(
       ...f.base.map((b, n) => h('div', { class: 'row', style: 'grid-template-columns:1fr 84px 76px 56px;padding:12px 14px' },
-        nombreInput(b), numInput(b.pct, (v) => { b.pct = v; recalcular(); }, { step: '0.1', 'aria-label': '%', placeholder: '%' }),
+        nombreDe(b), numInput(b.pct, (v) => { b.pct = v; recalcular(); }, { step: '0.1', 'aria-label': '%', placeholder: '%' }),
         gramosBase[n] = h('b', { class: 'num', style: 'font-size:20px;text-align:right' }), quitar(f.base, n, dibujarBase))),
-      h('div', { class: 'row', style: 'padding:12px 14px' }, h('button', { class: 'quiet', onclick: () => { f.base.push({ nombre: '', pct: 0 }); dibujarBase(); } }, icon('mas'), 'Agregar a la base')));
+      h('div', { class: 'row', style: 'padding:12px 14px' }, agregarInsumo('Agregar a la base', f.base.map((x) => x.nombre), (nombre) => { f.base.push({ nombre, pct: 0 }); dibujarBase(); }, true)));
       recalcular(); };
     const dibujarEsencias = () => { gramos.length = 0; escEl.replaceChildren(
       ...f.esencias.map((e, n) => h('div', { class: 'row', style: 'grid-template-columns:1fr 84px 76px 56px;padding:12px 14px' },
-        nombreInput(e), numInput(e.pct, (v) => { e.pct = v; recalcular(); }, { step: '0.1', 'aria-label': '%', placeholder: '%' }),
+        nombreDe(e), numInput(e.pct, (v) => { e.pct = v; recalcular(); }, { step: '0.1', 'aria-label': '%', placeholder: '%' }),
         gramos[n] = h('b', { class: 'num', style: 'font-size:20px;text-align:right' }), quitar(f.esencias, n, dibujarEsencias))),
-      h('div', { class: 'row', style: 'padding:12px 14px' }, h('button', { class: 'quiet', onclick: () => { f.esencias.push({ nombre: '', pct: 0 }); dibujarEsencias(); } }, icon('mas'), 'Agregar esencia')));
+      h('div', { class: 'row', style: 'padding:12px 14px' }, agregarInsumo('Agregar esencia', f.esencias.map((x) => x.nombre), (nombre) => { f.esencias.push({ nombre, pct: 0 }); dibujarEsencias(); }, true)));
       recalcular(); };
     dibujarBase(); dibujarEsencias();
     const notas = h('textarea', { rows: 3, placeholder: 'Cómo salió: aroma en frío, encendida, si manchó…', style: 'font:inherit;font-size:18px;color:var(--salvia);background:#fff;border:1.5px solid rgba(54,67,58,.16);border-radius:18px;padding:14px 18px;width:100%', oninput: (e) => { f.notas = e.target.value; } }, f.notas);
     return [
       h('label', { class: 'field' }, h('span', {}, 'Nombre'), nombre, err),
       h('div', { class: 'field' }, h('span', {}, '¿Para qué es?'), seg),
-      sugerir,
       field('¿Cuánto tiene que pesar terminada? (g)', numInput(f.peso, (v) => { f.peso = v; recalcular(); }), 'Sin contar el frasco. Ej: 120'),
       h('div', { class: 'field' }, h('span', {}, 'Base · % entre ellos, tiene que sumar 100%'), ayudaBase), baseEl,
       h('div', { class: 'field' }, h('span', {}, 'Esencias · % sobre la base'), h('small', {}, 'Ej: en una vela, 8% en total')), escEl,
