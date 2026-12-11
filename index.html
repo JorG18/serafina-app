@@ -328,7 +328,7 @@ function render() {
   app.className = animar ? 'anim' : '';
   const subs = grupo[3].length > 1 ? h('div', { class: 'seg subtabs' }, grupo[3].map(([id, label]) =>
     h('button', { class: tab === id ? 'on' : '', onclick: () => ir(id), 'aria-current': tab === id ? 'page' : null }, label))) : null;
-  app.replaceChildren(...stagger([subs, ...VIEWS[tab]().flat()]));
+  app.replaceChildren(...stagger([subs, ...VIEWS[tab]().flat()].filter(Boolean)));
   animar = false;
 }
 
@@ -767,6 +767,7 @@ function insumos() {
 function nuevoInsumo(nombre) { editarInsumo({ id: 'i' + Date.now(), nombre: nombre.trim(), unidad: 'Unidades', cantidad: 0, pague: 0 }, true); }
 function editarInsumo(original, nuevo = false) {
   const i = { ...original };
+  const enUso = db.insumos.some((x) => x !== original && x.nombre === original.nombre) ? [] : db.productos.filter((p) => p.receta?.some((r) => r.ins === original.nombre)).map((p) => p.nombre);
   panel(nuevo ? 'Nuevo insumo' : original.nombre, (close) => {
     const err = h('small', { class: 'err' });
     const nombre = h('input', { value: i.nombre, placeholder: 'Ej: Esencia de pomelo', oninput: (e) => { i.nombre = e.target.value; nombre.classList.remove('bad'); err.textContent = ''; } });
@@ -787,6 +788,13 @@ function editarInsumo(original, nuevo = false) {
         if (nuevo) db.insumos.unshift(i); else Object.assign(original, i);
         filtro = ''; close(); aviso(`${i.nombre} guardado.`);
       } }, 'Guardar'),
+      nuevo ? null : h('div', { style: 'margin-top:12px' },
+        // si una vela lo lleva, borrarlo bajaría su costo sin avisar (salvo que haya otro insumo igual cargado dos veces)
+        enUso.length ? h('p', { class: 'small muted', style: 'margin:0' }, `No se puede eliminar porque lo lleva: ${enUso.join(', ')}. Sacalo primero de ahí, en Productos.`)
+          : h('button', { class: 'quiet block', onclick: (e) => {
+            if (e.target.dataset.seguro) { db.insumos = db.insumos.filter((x) => x !== original); filtro = ''; close(); aviso(`${original.nombre} eliminado.`); }
+            else { e.target.dataset.seguro = '1'; e.target.textContent = 'Tocá de nuevo para eliminar'; }
+          } }, 'Eliminar')),
     ];
   });
 }
