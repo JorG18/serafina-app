@@ -110,4 +110,27 @@ function producir(base, carga, tam, unidades, mezcla, solub) {
   return { total, esencia, base: partesBase, esencias: mezcla.map((m) => [m.e, esencia * m.p / partes]) };
 }
 
-if (typeof module !== 'undefined') module.exports = { fromSheet, toSheet, T, costo, comision, rankingPruebas, producir };
+// ===== Productos de la web, por categoría, para la Feria: [nombre, precio de lista]. Copiados de Tiendanube el 20/12/2026. =====
+// shortcut: lista fija, si cambian los precios o los productos de la web hay que actualizarla acá.
+const AROMAS_VELA = ['Al-Ándalus', 'Canelón', 'La Quinta', 'Brisa de Noviembre', 'Amor de Verano', 'Alegría Botánica', 'Fuego Sagrado'];
+const WEB = [
+  ['Velas aromáticas 100 g', 'Vela 100 g', AROMAS_VELA.map((n) => [n, 22000])],
+  ['Velas aromáticas 200 g', 'Vela 200 g', AROMAS_VELA.map((n) => [n, 40000])],
+  ['Velas de masaje', 'Vela de masaje', ['Piel de Seda', 'Bálsamo de Invierno', 'Caricia de Luna', 'La Quinta', 'Brisa de Noviembre', 'Amor de Verano'].map((n) => [n, 25000])],
+  ['Sprays de ambiente', 'Spray', [...AROMAS_VELA, 'Miel de Árbol'].map((n) => [n, 18000])],
+  ['Tés de baño', 'Té de baño', [['Pausa Floral', 30000], ['Raíces de Calma', 30000]]],
+  ['Kits', '', [['Kit dos tés de baño', 52000], ['Trío de velas 100 g', 56000], ['Kit vela y masaje', 56000], ['Kit vela y spray', 50000],
+    ['Kit baño completo', 66000], ['Trío de velas de masaje', 65000], ['Trío de spray (1 spray + 2 refills)', 42000]]],
+  ['Tarjetas de regalo', 'Tarjeta de regalo', [['Una vela', 35000], ['Dos velas', 55000], ['El ritual', 70000], ['El ritual y algo más', 100000], ['La pausa completa', 160000]]],
+];
+const EN_PLANILLA = ['Piel de Seda', 'Bálsamo de Invierno', 'Caricia de Luna']; // las mismas velas de masaje que ya están en Productos: de ahí sale su costo
+// La web tiene 15% en todo menos las tarjetas de regalo hasta el 31/12/2026; después, precio de lista.
+function productosWeb(fecha = new Date()) {
+  const promo = fecha < new Date(2027, 0, 1);
+  return WEB.map(([categoria, tipo, lista]) => ({ categoria, productos: lista.map(([corto, precio]) => ({
+    id: `web-${tipo}-${corto}`, corto, nombre: tipo ? `${corto} · ${tipo}` : corto,
+    precio: promo && tipo !== 'Tarjeta de regalo' ? Math.round(precio * 0.85) : precio,
+    planilla: tipo === 'Vela de masaje' && EN_PLANILLA.includes(corto) ? corto : null })) }));
+}
+
+if (typeof module !== 'undefined') module.exports = { fromSheet, toSheet, T, costo, comision, rankingPruebas, producir, productosWeb, EN_PLANILLA };

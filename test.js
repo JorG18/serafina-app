@@ -1,6 +1,6 @@
 // node test.js [fixture.json]  — fixture = valores crudos de la planilla, como los devuelve el Apps Script.
 const assert = require('assert');
-const { fromSheet, toSheet, T, costo, comision, rankingPruebas, producir } = require('./datos.js');
+const { fromSheet, toSheet, T, costo, comision, rankingPruebas, producir, productosWeb } = require('./datos.js');
 // Cuatro votos altos le ganan a un solo 5; salen todas; las sin votos van últimas aunque otra tenga menos de 3.
 const fx = ['e', 'a', 'b', 'c', 'd'].map((cod) => ({ cod }));
 const gente = [{ a: 5, b: 5, c: 3, d: 1 }, { a: 4 }, { a: 5 }, { a: 4 }];
@@ -24,6 +24,11 @@ assert.strictEqual(d4.ajustes.polisorbatoSpray, 2.5);
 assert.deepStrictEqual(toSheet(d4).find((w) => w.tab === T.aju).rows.slice(-3), [['Esencia en los sprays', 0.045], ['Polisorbato por cada parte de esencia (sprays)', 2.5], ['Alcohol en los sprays', 0.5]]);
 assert.strictEqual(aj([]).ajustes.alcoholSpray, 50);
 assert.strictEqual(aj([['Alcohol en los sprays', 0.6]]).ajustes.alcoholSpray, 60);
+// Feria: precios de la web con 15% hasta el 31/12 (tarjetas de regalo sin descuento) y de lista desde el 1/1; ids sin repetir.
+const web = (f) => productosWeb(f).flatMap((c) => c.productos), precioWeb = (f, n) => web(f).find((x) => x.nombre === n).precio;
+const dic = new Date(2026, 11, 31, 23, 59), ene = new Date(2027, 0, 1);
+assert.deepStrictEqual(['Canelón · Vela 100 g', 'Piel de Seda · Vela de masaje', 'Una vela · Tarjeta de regalo'].map((n) => [precioWeb(dic, n), precioWeb(ene, n)]), [[18700, 22000], [21250, 25000], [35000, 35000]]);
+assert.strictEqual(new Set(web(dic).map((x) => x.id)).size, 42);
 if (!process.argv[2] && !require('fs').existsSync('fixture.json')) { console.log('ok (sin fixture: solo cálculos)'); process.exit(0); }
 const sheet = require(require('path').resolve(process.argv[2] || 'fixture.json'));
 globalThis.db = fromSheet(sheet);

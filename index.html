@@ -514,7 +514,7 @@ function documento(c) {
 
 // cotizaciones guardadas antes de que existiera c.lineas
 const lineas = (c) => c.lineas ?? (c.descuento ? [[`Descuento mayorista ${c.descuento}%`, c.subtotal - c.total]] : []);
-const nota = (c) => (c.total < c.subtotal ? `Precio con descuento válido pagando ${c.descuento ? 'por transferencia o en efectivo' : 'por transferencia'}. ` : '') + 'Válida por 7 días. Documento no válido como factura.';
+const nota = (c) => (c.total < c.subtotal && !c.feria ? `Precio con descuento válido pagando ${c.descuento ? 'por transferencia o en efectivo' : 'por transferencia'}. ` : '') + 'Válida por 7 días. Documento no válido como factura.';
 
 // ----- PDF del comprobante -----
 const nombrePdf = (c) => `Cotizacion-${String(c.num).padStart(4, '0')}-SERAFINA.pdf`;
@@ -591,31 +591,42 @@ async function mandar(c) {
 }
 
 // ----- Feria: caja rápida. Cada venta se guarda como venta concretada (sube a la planilla y cuenta en Inicio). -----
-let caja = { pago: 'contado', items: [] }; // items: { id, nombre, precio, costo, cant }
+let caja = { pago: 'contado', items: [], desc: 0 }; // items: { id, nombre, precio, costo, cant }
 let otro = null; // producto suelto que se está escribiendo { nombre, precio }
 const PAGOS = [['contado', 'Efectivo'], ['transfer', 'Transferencia'], ['tarjeta', 'Tarjeta']];
 const hoy = (f) => new Date(f).toDateString() === new Date().toDateString();
 function sumarCaja(p) {
   const it = caja.items.find((x) => x.id === p.id);
-  if (it) it.cant++; else caja.items.push({ id: p.id, nombre: p.nombre, precio: precioFisico(p), costo: costo(p).valor, cant: 1 });
+  if (it) it.cant++; else caja.items.push({ id: p.id, nombre: p.nombre, precio: p.precio, costo: p.costo, cant: 1 });
   render();
 }
 function feria() {
-  const total = () => caja.items.reduce((s, it) => s + it.precio * it.cant, 0);
-  const cobrar = h('div', { class: 'num' }, $m(total()));
+  const subtotal = () => caja.items.reduce((s, it) => s + it.precio * it.cant, 0);
+  const total = () => caja.desc ? conDescuento(subtotal(), caja.desc) : subtotal();
+  const cobrar = h('div', { class: 'num' }), rebaja = h('div', { class: 'small' });
+  const recalcular = () => { // sin render, para no perder el foco mientras escribe
+    cobrar.textContent = $m(total());
+    rebaja.textContent = caja.desc ? `${$m(subtotal())} − ${caja.desc}%` : '';
+  };
+  recalcular();
   const ventas = db.cotizaciones.filter((c) => c.feria && hoy(c.fecha)).reverse();
   const tot = (l) => l.reduce((s, c) => s + c.total, 0);
   const card = (p) => {
     const it = caja.items.find((x) => x.id === p.id);
     return h('button', { class: it ? 'in' : '', onclick: () => sumarCaja(p) },
-      h('span', {}, p.nombre), h('span', { class: 'muted small num' }, $m(precioFisico(p))), it ? h('span', { class: 'pill ok q' }, `× ${it.cant}`) : null);
+      h('span', {}, p.corto || p.nombre), h('span', { class: 'muted small num' }, $m(p.precio)), it ? h('span', { class: 'pill ok q' }, `× ${it.cant}`) : null);
   };
+  const costoDe = (n) => { const p = n && prodByName(n); return p ? costo(p).valor : 0; };
+  const deApp = (tipo) => db.productos.filter((p) => p.tipo === tipo && !EN_PLANILLA.includes(p.nombre))
+    .map((p) => ({ id: p.id, nombre: p.nombre, precio: precioFisico(p), costo: costo(p).valor }));
+  const grupos = [...productosWeb().map((c) => [c.categoria, c.productos.map((p) => ({ ...p, costo: costoDe(p.planilla) }))]),
+    [`Otras velas · precio físico −${db.ajustes.fisico}%`, deApp('vela')], [`Otros kits · precio físico −${db.ajustes.fisico}%`, deApp('kit')]].filter(([, l]) => l.length);
+  const sinCosto = ventas.some((c) => c.items.some((it) => !it.costo));
   return [
-    pagehead('Feria', `Tocá lo que vendés (precio físico −${db.ajustes.fisico}%). El precio se puede cambiar en la venta.`),
+    pagehead('Feria', 'Tocá lo que vendés. Son los precios de la web y se pueden cambiar en la venta.'),
     h('div', { class: 'builder' },
       h('div', {},
-        h('div', { class: 'label', style: 'margin-bottom:10px' }, 'Velas'), h('div', { class: 'picker' }, db.productos.filter((p) => p.tipo === 'vela').map(card)),
-        h('div', { class: 'label', style: 'margin:22px 0 10px' }, 'Kits'), h('div', { class: 'picker' }, db.productos.filter((p) => p.tipo === 'kit').map(card)),
+        grupos.map(([t, l], n) => [h('div', { class: 'label', style: `margin:${n ? 22 : 0}px 0 10px` }, t), h('div', { class: 'picker' }, l.map(card))]),
         h('div', { class: 'label', style: 'margin:22px 0 10px' }, 'Otro producto'),
         otro
           ? h('div', { class: 'surface pad' },
@@ -629,33 +640,37 @@ function feria() {
                 } }, 'Sumar')))
           : h('button', { class: 'quiet block', onclick: () => { otro = { nombre: '', precio: 0 }; render(); } }, icon('mas'), 'Agregar otro producto')),
       h('div', { class: 'surface pad ticket' },
-        h('div', { class: 'label' }, 'Venta'),
+        h('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:12px' }, h('div', { class: 'label' }, 'Venta'),
+          h('label', { class: 'small', style: 'display:flex;align-items:center;gap:8px' }, 'Descuento',
+            h('input', { type: 'number', inputmode: 'decimal', min: 0, max: 100, value: caja.desc || '', placeholder: '0', style: 'width:76px;min-height:50px;font-size:18px;padding:0 10px;text-align:right',
+              oninput: (e) => { caja.desc = Math.min(100, Math.max(0, Number(e.target.value) || 0)); if (Number(e.target.value) !== caja.desc) e.target.value = caja.desc || ''; recalcular(); } }), '%')),
         h('div', { class: 'list', style: 'margin-top:8px' }, caja.items.length
           ? caja.items.map((it) => {
               const sub = h('div', { class: 'muted small num' }, $m(it.precio * it.cant));
               // sin render: redibujar al salir del campo se comería el toque en «Vender»
               return h('div', { class: 'tline', style: 'grid-template-columns:minmax(0,1fr) auto' },
               h('div', { style: 'grid-column:1/-1;display:flex;justify-content:space-between;gap:12px' }, it.nombre, sub),
-              numInput(it.precio, (v) => { it.precio = v; sub.textContent = $m(v * it.cant); cobrar.textContent = $m(total()); },
+              numInput(it.precio, (v) => { it.precio = v; sub.textContent = $m(v * it.cant); recalcular(); },
                 { 'aria-label': `Precio de ${it.nombre}`, style: 'min-height:50px;font-size:18px;padding:0 10px' }),
               stepper(it.cant, (v) => { it.cant = v; if (!v) caja.items = caja.items.filter((x) => x !== it); render(); })); })
           : h('p', { class: 'muted small' }, 'Tocá los productos de la izquierda.')),
         h('div', { class: 'field' }, h('span', {}, '¿Cómo te paga?'),
           h('div', { class: 'seg' }, PAGOS.map(([v, l]) => h('button', { class: caja.pago === v ? 'on' : '', onclick: () => { caja.pago = v; render(); } }, l)))),
-        h('div', { class: 'total' }, h('div', {}, h('div', { class: 'label' }, 'Cobrar'), cobrar)),
+        h('div', { class: 'total' }, h('div', {}, h('div', { class: 'label' }, 'Cobrar'), cobrar, rebaja)),
         h('button', { class: 'primary block', style: 'margin-top:14px', disabled: !caja.items.length || null, onclick: () => {
           const items = caja.items.filter((it) => it.cant > 0).map((it) => ({ ...it, lista: it.precio, desc: 0 }));
-          const t = items.reduce((s, it) => s + it.precio * it.cant, 0);
+          const sub = subtotal(), t = total(), desc = caja.desc;
           db.cotizaciones.push({ id: Date.now(), num: Math.max(0, ...db.cotizaciones.map((c) => c.num)) + 1, fecha: new Date().toISOString(), estado: 'vendida', feria: true,
-            cliente: 'Feria', pago: caja.pago, items, lineas: [], descuento: 0, sena: 0, subtotal: t, total: t,
+            cliente: 'Feria', pago: caja.pago, items, lineas: desc ? [[`Descuento ${desc}%`, sub - t]] : [], descuento: desc, sena: 0, subtotal: sub, total: t,
             ganancia: t - items.reduce((s, it) => s + it.costo * it.cant, 0) - comision(t, caja.pago) });
-          caja = { pago: caja.pago, items: [] }; render(); aviso(`Venta de ${$m(t)} anotada.`);
+          caja = { pago: caja.pago, items: [], desc: 0 }; render(); aviso(`Venta de ${$m(t)} anotada.`);
         } }, icon('ok'), 'Vender'))),
     h('div', { class: 'label', style: 'margin:30px 0 12px' }, 'Cuenta de hoy'),
     h('div', { class: 'surface pad' },
       h('div', { class: 'summary' },
         h('div', {}, h('div', { class: 'label' }, `Vendiste · ${ventas.length} ${ventas.length === 1 ? 'venta' : 'ventas'}`), h('div', { class: 'num' }, $m(tot(ventas)))),
         h('div', { style: 'text-align:right' }, h('div', { class: 'label' }, 'Te queda'), h('div', { class: 'num' }, $m(ventas.reduce((s, c) => s + c.ganancia, 0))))),
+      sinCosto ? h('p', { class: 'muted small', style: 'margin:8px 0 0' }, 'En «Te queda» falta restar el costo de los productos que no están en Costos.') : null,
       h('div', { style: 'display:flex;gap:10px;flex-wrap:wrap;margin:12px 0' },
         PAGOS.map(([v, l]) => h('span', { class: 'pill' }, `${l}: ${$m(tot(ventas.filter((c) => c.pago === v)))}`)),
         h('span', { class: 'pill' }, `${ventas.reduce((s, c) => s + c.items.reduce((a, it) => a + it.cant, 0), 0)} productos`)),
