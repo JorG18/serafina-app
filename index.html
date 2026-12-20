@@ -623,7 +623,7 @@ function feria() {
     [`Otras velas · precio físico −${db.ajustes.fisico}%`, deApp('vela')], [`Otros kits · precio físico −${db.ajustes.fisico}%`, deApp('kit')]].filter(([, l]) => l.length);
   const sinCosto = ventas.some((c) => c.items.some((it) => !it.costo));
   return [
-    pagehead('Feria', 'Tocá lo que vendés. Son los precios de la web y se pueden cambiar en la venta.'),
+    pagehead('Feria', 'Tocá lo que vendés. Son los precios de la web sin descuento; el descuento lo ponés en la venta.'),
     h('div', { class: 'builder' },
       h('div', {},
         grupos.map(([t, l], n) => [h('div', { class: 'label', style: `margin:${n ? 22 : 0}px 0 10px` }, t), h('div', { class: 'picker' }, l.map(card))]),

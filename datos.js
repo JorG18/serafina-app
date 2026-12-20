@@ -124,12 +124,10 @@ const WEB = [
   ['Tarjetas de regalo', 'Tarjeta de regalo', [['Una vela', 35000], ['Dos velas', 55000], ['El ritual', 70000], ['El ritual y algo más', 100000], ['La pausa completa', 160000]]],
 ];
 const EN_PLANILLA = ['Piel de Seda', 'Bálsamo de Invierno', 'Caricia de Luna']; // las mismas velas de masaje que ya están en Productos: de ahí sale su costo
-// La web tiene 15% en todo menos las tarjetas de regalo hasta el 31/12/2026; después, precio de lista.
-function productosWeb(fecha = new Date()) {
-  const promo = fecha < new Date(2027, 0, 1);
+// Precio de lista, sin la promo de la web: el descuento lo pone ella en cada venta.
+function productosWeb() {
   return WEB.map(([categoria, tipo, lista]) => ({ categoria, productos: lista.map(([corto, precio]) => ({
-    id: `web-${tipo}-${corto}`, corto, nombre: tipo ? `${corto} · ${tipo}` : corto,
-    precio: promo && tipo !== 'Tarjeta de regalo' ? Math.round(precio * 0.85) : precio,
+    id: `web-${tipo}-${corto}`, corto, nombre: tipo ? `${corto} · ${tipo}` : corto, precio,
     planilla: tipo === 'Vela de masaje' && EN_PLANILLA.includes(corto) ? corto : null })) }));
 }
 

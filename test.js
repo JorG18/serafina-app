@@ -24,11 +24,10 @@ assert.strictEqual(d4.ajustes.polisorbatoSpray, 2.5);
 assert.deepStrictEqual(toSheet(d4).find((w) => w.tab === T.aju).rows.slice(-3), [['Esencia en los sprays', 0.045], ['Polisorbato por cada parte de esencia (sprays)', 2.5], ['Alcohol en los sprays', 0.5]]);
 assert.strictEqual(aj([]).ajustes.alcoholSpray, 50);
 assert.strictEqual(aj([['Alcohol en los sprays', 0.6]]).ajustes.alcoholSpray, 60);
-// Feria: precios de la web con 15% hasta el 31/12 (tarjetas de regalo sin descuento) y de lista desde el 1/1; ids sin repetir.
-const web = (f) => productosWeb(f).flatMap((c) => c.productos), precioWeb = (f, n) => web(f).find((x) => x.nombre === n).precio;
-const dic = new Date(2026, 11, 31, 23, 59), ene = new Date(2027, 0, 1);
-assert.deepStrictEqual(['Canelón · Vela 100 g', 'Piel de Seda · Vela de masaje', 'Una vela · Tarjeta de regalo'].map((n) => [precioWeb(dic, n), precioWeb(ene, n)]), [[18700, 22000], [21250, 25000], [35000, 35000]]);
-assert.strictEqual(new Set(web(dic).map((x) => x.id)).size, 42);
+// Feria: productos de la web a precio de lista, con ids sin repetir.
+const web = productosWeb().flatMap((c) => c.productos);
+assert.deepStrictEqual(['Canelón · Vela 100 g', 'Piel de Seda · Vela de masaje', 'Una vela · Tarjeta de regalo'].map((n) => web.find((x) => x.nombre === n).precio), [22000, 25000, 35000]);
+assert.strictEqual(new Set(web.map((x) => x.id)).size, 42);
 if (!process.argv[2] && !require('fs').existsSync('fixture.json')) { console.log('ok (sin fixture: solo cálculos)'); process.exit(0); }
 const sheet = require(require('path').resolve(process.argv[2] || 'fixture.json'));
 globalThis.db = fromSheet(sheet);
