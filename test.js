@@ -1,6 +1,6 @@
 // node test.js [fixture.json]  — fixture = valores crudos de la planilla, como los devuelve el Apps Script.
 const assert = require('assert');
-const { fromSheet, toSheet, T, costo, comision, rankingPruebas, producir, productosWeb } = require('./datos.js');
+const { fromSheet, toSheet, T, costo, comision, rankingPruebas, producir, conCeraAlta, productosWeb } = require('./datos.js');
 // Cuatro votos altos le ganan a un solo 5; salen todas; las sin votos van últimas aunque otra tenga menos de 3.
 const fx = ['e', 'a', 'b', 'c', 'd'].map((cod) => ({ cod }));
 const gente = [{ a: 5, b: 5, c: 3, d: 1 }, { a: 4 }, { a: 5 }, { a: 4 }];
@@ -14,6 +14,13 @@ assert.strictEqual(pr.base.concat(pr.esencias).reduce((s, x) => s + x[1], 0), pr
 const ps = producir([['Alcohol', 50], ['Agua', 50]], 4, 100, 5, [{ e: 'a', p: 1 }], { nombre: 'Polisorbato', de: 'Agua', vol: 0.5 });
 assert.deepStrictEqual(ps.base, [['Alcohol', 250], ['Agua', 220], ['Polisorbato', 10]]);
 assert.strictEqual(ps.base.concat(ps.esencias).reduce((s, x) => s + x[1], 0), ps.total);
+// Cera de alto punto de fusión: % de la base, sale de la soja; esencia, coco y total no cambian. En 0 no aparece.
+const soja = [['Cera de soja', 78], ['Aceite de coco', 22]];
+assert.deepStrictEqual(conCeraAlta(soja, 0), soja);
+assert.deepStrictEqual(conCeraAlta(soja, 10), [['Cera de soja', 68], ['Cera de alto punto de fusión', 10], ['Aceite de coco', 22]]);
+const pc = producir(conCeraAlta([['Cera de soja', 100]], 10), 7.4, 100, 1, [{ e: 'a', p: 1 }]);
+assert.deepStrictEqual(pc.base.map(([, v]) => Math.round(v * 10) / 10), [83.3, 9.3]);
+assert(Math.abs(pc.base.concat(pc.esencias).reduce((s, x) => s + x[1], 0) - 100) < 1e-9);
 // El % de esencia del spray va y vuelve por la planilla; sin la fila, vale 3.
 const aj = (rows) => fromSheet({ [T.aju]: [[], [], ...rows] });
 assert.strictEqual(aj([]).ajustes.esenciaSpray, 3);
@@ -21,9 +28,14 @@ assert.strictEqual(aj([]).ajustes.polisorbatoSpray, 1);
 const d4 = aj([['Esencia en los sprays', 0.045], ['Polisorbato por cada parte de esencia (sprays)', 2.5]]);
 assert.strictEqual(d4.ajustes.esenciaSpray, 4.5);
 assert.strictEqual(d4.ajustes.polisorbatoSpray, 2.5);
-assert.deepStrictEqual(toSheet(d4).find((w) => w.tab === T.aju).rows.slice(-3), [['Esencia en los sprays', 0.045], ['Polisorbato por cada parte de esencia (sprays)', 2.5], ['Alcohol en los sprays', 0.5]]);
+assert.deepStrictEqual(toSheet(d4).find((w) => w.tab === T.aju).rows.slice(-5, -2), [['Esencia en los sprays', 0.045], ['Polisorbato por cada parte de esencia (sprays)', 2.5], ['Alcohol en los sprays', 0.5]]);
 assert.strictEqual(aj([]).ajustes.alcoholSpray, 50);
 assert.strictEqual(aj([['Alcohol en los sprays', 0.6]]).ajustes.alcoholSpray, 60);
+assert.deepStrictEqual([aj([]).ajustes.ceraAltaVela, aj([]).ajustes.ceraAltaMasaje], [0, 0]);
+const d5 = aj([['Cera de alto punto de fusión en velas aromáticas', 0.1], ['Cera de alto punto de fusión en velas de masaje', 0.02]]);
+assert.deepStrictEqual([d5.ajustes.ceraAltaVela, d5.ajustes.ceraAltaMasaje], [10, 2]);
+assert.deepStrictEqual(toSheet(d5).find((w) => w.tab === T.aju).rows.slice(-2).map((r) => r[1]), [0.1, 0.02]);
+assert(toSheet(d5).find((w) => w.tab === T.aju).rows.length <= 38); // la app limpia A3:B40
 // Feria: productos de la web a precio de lista, con ids sin repetir.
 const web = productosWeb().flatMap((c) => c.productos);
 assert.deepStrictEqual(['Canelón · Vela 100 g', 'Piel de Seda · Vela de masaje', 'Una vela · Tarjeta de regalo'].map((n) => web.find((x) => x.nombre === n).precio), [22000, 25000, 35000]);
