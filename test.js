@@ -1,6 +1,6 @@
 // node test.js [fixture.json]  — fixture = valores crudos de la planilla, como los devuelve el Apps Script.
 const assert = require('assert');
-const { fromSheet, toSheet, T, costo, comision, rankingPruebas, producir, conCeraAlta, productosWeb } = require('./datos.js');
+const { fromSheet, toSheet, T, costo, comision, rankingPruebas, producir, conCeraAlta, productosWeb, catalogo, congelar, columnas } = require('./datos.js');
 // Cuatro votos altos le ganan a un solo 5; salen todas; las sin votos van últimas aunque otra tenga menos de 3.
 const fx = ['e', 'a', 'b', 'c', 'd'].map((cod) => ({ cod }));
 const gente = [{ a: 5, b: 5, c: 3, d: 1 }, { a: 4 }, { a: 5 }, { a: 4 }];
@@ -40,6 +40,36 @@ assert(toSheet(d5).find((w) => w.tab === T.aju).rows.length <= 38); // la app li
 const web = productosWeb().flatMap((c) => c.productos);
 assert.deepStrictEqual(['Canelón · Vela 100 g', 'Piel de Seda · Vela de masaje', 'Una vela · Tarjeta de regalo'].map((n) => web.find((x) => x.nombre === n).precio), [22000, 25000, 35000]);
 assert.strictEqual(new Set(web.map((x) => x.id)).size, 42);
+// Cotizar: productos de la web + los de la planilla que no están en la web; un solo % para todo el pedido.
+globalThis.db = { ...aj([]), productos: [
+  { id: 'p0', tipo: 'vela', nombre: 'Piel de Seda', porLote: 1, horas: 1, precio: 25000, receta: [] },
+  { id: 'p1', tipo: 'vela', nombre: 'Dulzura', porLote: 1, horas: 1, precio: 23000, receta: [] },
+  { id: 'k2', tipo: 'kit', nombre: 'Kit Spa', precio: 69000, velas: ['Dulzura', 'Dulzura', 'Dulzura'] }] };
+const cat = catalogo();
+assert.deepStrictEqual(cat.map((g) => g.categoria).slice(-2), ['Tarjetas de regalo', 'Otros']);
+assert.deepStrictEqual(cat.at(-1).productos.map((x) => x.nombre), ['Dulzura', 'Kit Spa']); // Piel de Seda ya está en la web
+for (const x of web) assert(require('fs').existsSync(x.foto), `falta la foto ${x.foto}`);
+const idDe = (n) => web.find((x) => x.nombre === n).id;
+const cotiza = (items, desc, pago = 'transfer') => congelar({ items, desc, pago });
+const q1 = cotiza([{ id: idDe('Canelón · Vela 200 g'), cant: 2 }, { id: idDe('La Quinta · Spray'), cant: 1 }], 20);
+assert.deepStrictEqual([q1.subtotal, q1.total, q1.sinCosto], [98000, 78400, ['Canelón · Vela 200 g', 'La Quinta · Spray']]);
+assert.deepStrictEqual(columnas(q1), { rebaja: true, titulo: 'Con 20% off' });
+// 15% igual que la web, al peso; el costo de Piel de Seda sale de la planilla.
+const q2 = cotiza([{ id: idDe('Piel de Seda · Vela de masaje'), cant: 1 }], 15);
+assert.deepStrictEqual([q2.total, q2.sinCosto, q2.ganancia], [21250, [], 21250 - 8000 * 1]);
+// Cada fila y cada total cierran aunque el % tenga decimales.
+const q3 = cotiza([{ id: idDe('Canelón · Spray'), cant: 3 }, { id: 'p1', cant: 7 }], 12.5);
+assert.strictEqual(q3.items.reduce((s, it) => s + it.precio * it.cant, 0), q3.total);
+assert.strictEqual(columnas(q3).titulo, 'Con 12,5% off');
+assert.deepStrictEqual(columnas(cotiza([{ id: 'p1', cant: 1 }], 0)), { rebaja: false, titulo: '' });
+assert.deepStrictEqual([-5, 150, NaN].map((x) => cotiza([{ id: 'p1', cant: 1 }], x).total), [23000, 0, 23000]);
+// Seña del 50% desde 24 velas con descuento y sin tarjeta; kits, sprays y tarjetas de regalo no son velas sueltas.
+assert.strictEqual(cotiza([{ id: idDe('Canelón · Vela 100 g'), cant: 24 }], 30).sena, 184800);
+assert.strictEqual(cotiza([{ id: idDe('Canelón · Vela 100 g'), cant: 24 }], 30, 'tarjeta').sena, 0);
+assert.strictEqual(cotiza([{ id: idDe('Una vela · Tarjeta de regalo'), cant: 30 }, { id: 'k2', cant: 9 }], 30).sena, 0);
+// Ya guardadas: descuentos mezclados = «Con descuento»; en la Feria el % va sobre el total, así que las filas no se tocan.
+assert.deepStrictEqual(columnas({ subtotal: 200, total: 160, items: [{ lista: 100, precio: 70, cant: 1 }, { lista: 100, precio: 90, cant: 1 }] }), { rebaja: true, titulo: 'Con descuento' });
+assert.strictEqual(columnas({ subtotal: 200, total: 160, items: [{ lista: 200, precio: 200, cant: 1 }] }).rebaja, false);
 if (!process.argv[2] && !require('fs').existsSync('fixture.json')) { console.log('ok (sin fixture: solo cálculos)'); process.exit(0); }
 const sheet = require(require('path').resolve(process.argv[2] || 'fixture.json'));
 globalThis.db = fromSheet(sheet);

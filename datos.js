@@ -114,7 +114,7 @@ function producir(base, carga, tam, unidades, mezcla, solub) {
   return { total, esencia, base: partesBase, esencias: mezcla.map((m) => [m.e, esencia * m.p / partes]) };
 }
 
-// ===== Productos de la web, por categoría, para la Feria: [nombre, precio de lista]. Copiados de Tiendanube el 20/12/2026. =====
+// ===== Productos de la web, por categoría, para la Feria y Cotizar: [nombre, precio de lista]. Copiados de Tiendanube el 20/12/2026, revisados el 30/12/2026. =====
 // shortcut: lista fija, si cambian los precios o los productos de la web hay que actualizarla acá.
 const AROMAS_VELA = ['Al-Ándalus', 'Canelón', 'La Quinta', 'Brisa de Noviembre', 'Amor de Verano', 'Alegría Botánica', 'Fuego Sagrado'];
 const WEB = [
@@ -129,10 +129,55 @@ const WEB = [
 ];
 const EN_PLANILLA = ['Piel de Seda', 'Bálsamo de Invierno', 'Caricia de Luna']; // las mismas velas de masaje que ya están en Productos: de ahí sale su costo
 // Precio de lista, sin la promo de la web: el descuento lo pone ella en cada venta.
+const slug = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 function productosWeb() {
   return WEB.map(([categoria, tipo, lista]) => ({ categoria, productos: lista.map(([corto, precio]) => ({
-    id: `web-${tipo}-${corto}`, corto, nombre: tipo ? `${corto} · ${tipo}` : corto, precio,
+    id: `web-${tipo}-${corto}`, corto, nombre: tipo ? `${corto} · ${tipo}` : corto, precio, vela: tipo.startsWith('Vela'),
+    foto: `fotos/${slug(tipo ? `${corto} ${tipo}` : corto)}.webp`,
     planilla: tipo === 'Vela de masaje' && EN_PLANILLA.includes(corto) ? corto : null })) }));
 }
 
-if (typeof module !== 'undefined') module.exports = { fromSheet, toSheet, T, costo, comision, rankingPruebas, producir, conCeraAlta, productosWeb, EN_PLANILLA };
+// ===== Cotizar =====
+// costo null = no se sabe (no está en la planilla o le falta el precio de un insumo).
+const costoSeguro = (p) => { const c = p && costo(p); return c && !c.faltan.length ? c.valor : null; };
+const deLaPlanilla = (p) => ({ id: p.id, corto: p.nombre, nombre: p.nombre, categoria: 'Otros', precio: p.precio, vela: p.tipo === 'vela', costo: costoSeguro(p) });
+function catalogo() {
+  const web = productosWeb().map((g) => ({ ...g, productos: g.productos.map((p) => ({ ...p, categoria: g.categoria, costo: costoSeguro(prodByName(p.planilla)) })) }));
+  const otros = db.productos.filter((p) => !EN_PLANILLA.includes(p.nombre)).map(deLaPlanilla);
+  return otros.length ? [...web, { categoria: 'Otros', productos: otros }] : web;
+}
+// Busca también los de la planilla que no se muestran: están en cotizaciones viejas.
+function delCatalogo(id) {
+  const p = db.productos.find((x) => x.id === id);
+  return p ? deLaPlanilla(p) : catalogo().flatMap((g) => g.productos).find((x) => x.id === id);
+}
+// Mayorista: cuenta las velas sueltas del pedido (los kits no entran) y busca el escalón.
+function escalon(items) {
+  const velas = items.reduce((s, it) => s + (delCatalogo(it.id).vela ? it.cant : 0), 0);
+  const esc = [...db.ajustes.mayorista].sort((a, b) => a.desde - b.desde);
+  return { velas, actual: esc.filter((e) => velas >= e.desde).pop(), siguiente: esc.find((e) => velas < e.desde) };
+}
+const pct = (n) => `${String(n).replace('.', ',')}%`;
+// Al guardar, la cotización se queda con los precios y costos de ese día. Un solo % para todo, al peso.
+function congelar(c) {
+  c.desc = Math.min(100, Math.max(0, Number(c.desc) || 0));
+  c.sinCosto = [];
+  c.items = c.items.map((it) => {
+    const p = delCatalogo(it.id);
+    if (p.costo === null) c.sinCosto.push(p.nombre);
+    return { id: it.id, cant: it.cant, nombre: p.nombre, corto: p.corto, categoria: p.categoria, lista: p.precio, precio: Math.round(p.precio * (100 - c.desc) / 100), costo: p.costo ?? 0 };
+  });
+  c.subtotal = c.items.reduce((s, it) => s + it.lista * it.cant, 0);
+  c.total = c.items.reduce((s, it) => s + it.precio * it.cant, 0);
+  c.lineas = c.desc ? [[`Descuento ${pct(c.desc)}`, c.subtotal - c.total]] : [];
+  c.sena = c.desc && c.pago !== 'tarjeta' && escalon(c.items).velas >= db.ajustes.senaDesde ? Math.round(c.total / 2) : 0;
+  c.ganancia = c.total - c.items.reduce((s, it) => s + it.costo * it.cant, 0) - comision(c.total, c.pago);
+  return c;
+}
+// Segunda columna del comprobante. Solo si las filas con descuento suman el total (en la Feria el % va sobre el total).
+function columnas(c) {
+  const rebaja = c.total < c.subtotal && c.items.reduce((s, it) => s + it.precio * it.cant, 0) === c.total;
+  return { rebaja, titulo: !rebaja ? '' : c.desc ? `Con ${pct(c.desc)} off` : 'Con descuento' };
+}
+
+if (typeof module !== 'undefined') module.exports = { fromSheet, toSheet, T, costo, comision, rankingPruebas, producir, conCeraAlta, productosWeb, EN_PLANILLA, catalogo, congelar, columnas };
